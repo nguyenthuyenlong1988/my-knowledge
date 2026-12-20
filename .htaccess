@@ -1,4 +1,4 @@
 # Chặn truy cập trực tiếp từ trình duyệt vào các file cấu hình và tài liệu nội bộ
-<FilesMatch "^(\.env(\..*)?|PROJECT_RULES\.md)$">
+<FilesMatch "^(\.env(\..*)?|PROJECT_RULES\.md|AGENTS\.md)$">
     Require all denied
 </FilesMatch>

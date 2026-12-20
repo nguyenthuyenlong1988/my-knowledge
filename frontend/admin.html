@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Summernote Lite CSS (Không cần Bootstrap) -->
     <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.20/dist/summernote-lite.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=20261220-p3">
 </head>
 <body>
     <!-- Thanh điều hướng Admin -->
@@ -44,11 +44,14 @@
     <main class="container admin-page">
         <div class="admin-toolbar">
             <div>
-                <h1 class="section-title">Quản lý bài viết</h1>
+                <h1 class="section-title">Quản lý nội dung</h1>
                 <p id="adminUserInfo" class="section-meta">Đang kiểm tra phiên đăng nhập...</p>
             </div>
 
             <div class="admin-toolbar-actions">
+                <button type="button" id="openTagModalBtn" class="btn-outline">
+                    + Thêm thẻ
+                </button>
                 <button type="button" id="openCategoryModalBtn" class="btn-outline">
                     + Thêm danh mục
                 </button>
@@ -58,29 +61,184 @@
             </div>
         </div>
 
+        <!-- Thanh thống kê nhanh -->
+        <section class="admin-stats-grid" aria-label="Thống kê nhanh">
+            <div class="admin-stat-card">
+                <span class="admin-stat-label">Tổng bài viết</span>
+                <strong id="statTotalPosts" class="admin-stat-value">—</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span class="admin-stat-label">Đã xuất bản</span>
+                <strong id="statPublishedPosts" class="admin-stat-value stat-published">—</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span class="admin-stat-label">Bản nháp</span>
+                <strong id="statDraftPosts" class="admin-stat-value stat-draft">—</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span class="admin-stat-label">Tổng danh mục</span>
+                <strong id="statTotalCategories" class="admin-stat-value">—</strong>
+            </div>
+        </section>
+
         <div id="adminAlert" class="alert-error hidden" role="alert"></div>
 
-        <!-- Bảng danh sách bài viết -->
-        <div class="table-card">
-            <div class="table-responsive">
-                <table id="adminPostsTable" class="admin-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 84px;">Ảnh bìa</th>
-                            <th>Tiêu đề</th>
-                            <th style="width: 160px;">Danh mục</th>
-                            <th style="width: 130px;">Ngày tạo</th>
-                            <th style="width: 150px;" class="text-right">Thao tác</th>
-                        </tr>
-                    </thead>
-                    <tbody id="adminPostsBody">
-                        <tr>
-                            <td colspan="5" class="table-empty">Đang tải danh sách bài viết...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+        <!-- Thanh chuyển Tab -->
+        <div class="admin-tabs" role="tablist">
+            <button type="button" class="admin-tab-btn active" data-tab="posts" role="tab" aria-selected="true">
+                Bài viết <span id="tabPostsBadge" class="admin-tab-badge">0</span>
+            </button>
+            <button type="button" class="admin-tab-btn" data-tab="categories" role="tab" aria-selected="false">
+                Danh mục <span id="tabCategoriesBadge" class="admin-tab-badge">0</span>
+            </button>
+            <button type="button" class="admin-tab-btn" data-tab="tags" role="tab" aria-selected="false">
+                Thẻ (Tags) <span id="tabTagsBadge" class="admin-tab-badge">0</span>
+            </button>
         </div>
+
+        <!-- TAB 1: QUẢN LÝ BÀI VIẾT -->
+        <section id="postsTabPanel" class="admin-tab-panel" role="tabpanel">
+            <!-- Thanh lọc & tìm kiếm -->
+            <div class="admin-filter-bar">
+                <div class="admin-filter-search">
+                    <span class="search-icon" aria-hidden="true">🔍</span>
+                    <input
+                        type="search"
+                        id="adminSearchInput"
+                        class="form-control admin-search-control"
+                        placeholder="Tìm theo tiêu đề hoặc nội dung..."
+                        autocomplete="off"
+                    >
+                </div>
+
+                <select id="adminFilterCategory" class="form-control admin-filter-select" aria-label="Lọc theo danh mục">
+                    <option value="">Tất cả danh mục</option>
+                </select>
+
+                <select id="adminFilterTag" class="form-control admin-filter-select" aria-label="Lọc theo thẻ">
+                    <option value="">Tất cả thẻ</option>
+                </select>
+
+                <select id="adminFilterStatus" class="form-control admin-filter-select" aria-label="Lọc theo trạng thái">
+                    <option value="all">Tất cả trạng thái</option>
+                    <option value="published">Đã xuất bản</option>
+                    <option value="draft">Bản nháp</option>
+                </select>
+
+                <select id="adminFilterSort" class="form-control admin-filter-select" aria-label="Sắp xếp bài viết">
+                    <option value="newest">Mới nhất</option>
+                    <option value="oldest">Cũ nhất</option>
+                    <option value="updated">Mới cập nhật</option>
+                    <option value="title_asc">Tiêu đề A–Z</option>
+                </select>
+
+                <select id="adminFilterLimit" class="form-control admin-filter-limit" aria-label="Số bài mỗi trang">
+                    <option value="15" selected>15 / trang</option>
+                    <option value="30">30 / trang</option>
+                    <option value="50">50 / trang</option>
+                </select>
+            </div>
+
+            <!-- Thanh thao tác hàng loạt (Bulk Action Bar) -->
+            <div id="bulkActionBar" class="admin-bulk-bar hidden" aria-live="polite">
+                <div class="admin-bulk-left">
+                    <strong id="bulkSelectedCount" class="admin-bulk-count">Đã chọn 0 bài viết</strong>
+                    <button type="button" id="bulkClearBtn" class="admin-bulk-clear">Bỏ chọn</button>
+                </div>
+
+                <div class="admin-bulk-actions">
+                    <div class="admin-bulk-cat-group">
+                        <select id="bulkCategorySelect" class="form-control admin-bulk-select" aria-label="Chọn danh mục đích">
+                            <option value="">-- Chuyển danh mục --</option>
+                        </select>
+                        <button type="button" id="bulkApplyCategoryBtn" class="btn-outline btn-sm">Áp dụng</button>
+                    </div>
+
+                    <button type="button" id="bulkPublishBtn" class="btn-outline btn-sm">Xuất bản</button>
+                    <button type="button" id="bulkDraftBtn" class="btn-outline btn-sm">Chuyển nháp</button>
+                    <button type="button" id="bulkDeleteBtn" class="btn-danger btn-sm">Xóa đã chọn</button>
+                </div>
+            </div>
+
+            <!-- Bảng danh sách bài viết -->
+            <div class="table-card">
+                <div class="table-responsive">
+                    <table id="adminPostsTable" class="admin-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 42px;">
+                                    <input type="checkbox" id="selectAllPosts" class="bulk-checkbox" aria-label="Chọn tất cả trang hiện tại">
+                                </th>
+                                <th style="width: 78px;">Ảnh bìa</th>
+                                <th>Tiêu đề</th>
+                                <th style="width: 150px;">Danh mục</th>
+                                <th style="width: 120px;">Trạng thái</th>
+                                <th style="width: 115px;">Ngày tạo</th>
+                                <th style="width: 150px;" class="text-right">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminPostsBody">
+                            <tr>
+                                <td colspan="7" class="table-empty">Đang tải danh sách bài viết...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Thanh phân trang -->
+                <div id="adminPaginationBar" class="admin-pagination hidden">
+                    <span id="adminPaginationInfo" class="admin-pagination-info"></span>
+                    <div id="adminPaginationControls" class="admin-pagination-controls"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: QUẢN LÝ DANH MỤC -->
+        <section id="categoriesTabPanel" class="admin-tab-panel hidden" role="tabpanel">
+            <div class="table-card">
+                <div class="table-responsive">
+                    <table id="adminCategoriesTable" class="admin-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 210px;">Tên danh mục</th>
+                                <th style="width: 180px;">Slug</th>
+                                <th>Mô tả</th>
+                                <th style="width: 100px;">Số bài</th>
+                                <th style="width: 150px;" class="text-right">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminCategoriesBody">
+                            <tr>
+                                <td colspan="5" class="table-empty">Đang tải danh sách danh mục...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: QUẢN LÝ THẺ (TAGS) -->
+        <section id="tagsTabPanel" class="admin-tab-panel hidden" role="tabpanel">
+            <div class="table-card">
+                <div class="table-responsive">
+                    <table id="adminTagsTable" class="admin-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 240px;">Tên thẻ</th>
+                                <th style="width: 220px;">Slug</th>
+                                <th style="width: 120px;">Số bài viết</th>
+                                <th style="width: 150px;" class="text-right">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminTagsBody">
+                            <tr>
+                                <td colspan="4" class="table-empty">Đang tải danh sách thẻ...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
 
     <!-- Modal Thêm / Sửa bài viết -->
@@ -93,36 +251,70 @@
 
             <form id="postForm" class="modal-body" novalidate>
                 <input type="hidden" id="postId" value="">
-                <input type="hidden" id="postThumbnailPath" value="">
+
+                <div class="form-group">
+                    <label for="postTitle" class="form-label">Tiêu đề bài viết</label>
+                    <input
+                        type="text"
+                        id="postTitle"
+                        class="form-control"
+                        placeholder="Nhập tiêu đề bài viết..."
+                        required
+                    >
+                </div>
 
                 <div class="form-row">
-                    <div class="form-group flex-2">
-                        <label for="postTitle" class="form-label">Tiêu đề bài viết</label>
-                        <input
-                            type="text"
-                            id="postTitle"
-                            class="form-control"
-                            placeholder="Nhập tiêu đề bài viết..."
-                            required
-                        >
-                    </div>
-
                     <div class="form-group flex-1">
                         <label for="postCategory" class="form-label">Danh mục</label>
                         <select id="postCategory" class="form-control">
                             <option value="">-- Chọn danh mục --</option>
                         </select>
                     </div>
+
+                    <div class="form-group flex-1">
+                        <label for="postStatus" class="form-label">Trạng thái</label>
+                        <select id="postStatus" class="form-control">
+                            <option value="published">Đã xuất bản (Công khai)</option>
+                            <option value="draft">Bản nháp (Chỉ hiển thị trong Admin)</option>
+                        </select>
+                    </div>
                 </div>
 
                 <div class="form-group">
-                    <label for="postThumbnailFile" class="form-label">Ảnh bìa (jpg, jpeg, png, webp — tối đa 5MB)</label>
+                    <label for="postExcerpt" class="form-label">Tóm tắt ngắn (tùy chọn)</label>
+                    <textarea
+                        id="postExcerpt"
+                        class="form-control"
+                        rows="2"
+                        placeholder="Đoạn mô tả ngắn hiển thị trên thẻ bài viết ở trang chủ..."
+                    ></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="postTagInput" class="form-label">Thẻ gắn (Tags — tối đa 10 thẻ, nhấn Enter hoặc dấu phẩy để thêm)</label>
+                    <div id="postTagChipBox" class="tag-chip-box">
+                        <div id="postTagChips" class="tag-chip-list"></div>
+                        <input
+                            type="text"
+                            id="postTagInput"
+                            class="tag-chip-input"
+                            list="tagSuggestionsList"
+                            placeholder="Ví dụ: mysql, php, security..."
+                            autocomplete="off"
+                        >
+                        <datalist id="tagSuggestionsList"></datalist>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="postThumbnailUrl" class="form-label">Link ảnh bìa (URL)</label>
                     <div class="thumbnail-upload-row">
                         <input
-                            type="file"
-                            id="postThumbnailFile"
+                            type="url"
+                            id="postThumbnailUrl"
                             class="form-control"
-                            accept="image/jpeg,image/png,image/webp"
+                            placeholder="https://example.com/anh-bia.jpg"
+                            autocomplete="off"
                         >
                         <button type="button" id="clearThumbnailBtn" class="btn-outline btn-sm hidden">
                             Xóa ảnh
@@ -146,7 +338,7 @@
         </div>
     </div>
 
-    <!-- Modal Thêm nhanh danh mục -->
+    <!-- Modal Thêm / Sửa danh mục -->
     <div id="categoryModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
         <div class="modal-dialog modal-sm">
             <div class="modal-header">
@@ -155,6 +347,8 @@
             </div>
 
             <form id="categoryForm" class="modal-body" novalidate>
+                <input type="hidden" id="categoryId" value="">
+
                 <div class="form-group">
                     <label for="newCategoryName" class="form-label">Tên danh mục</label>
                     <input
@@ -164,6 +358,13 @@
                         placeholder="Ví dụ: Thiết kế hệ thống"
                         required
                     >
+                </div>
+
+                <div class="form-group">
+                    <label for="categoryParent" class="form-label">Danh mục cha (tùy chọn — tối đa 2 cấp)</label>
+                    <select id="categoryParent" class="form-control">
+                        <option value="">-- Không có (Danh mục cấp 1) --</option>
+                    </select>
                 </div>
 
                 <div class="form-group">
@@ -184,10 +385,41 @@
         </div>
     </div>
 
+    <!-- Modal Thêm / Sửa thẻ (Tag) -->
+    <div id="tagModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tagModalTitle">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-header">
+                <h2 id="tagModalTitle" class="modal-title">Thêm thẻ mới</h2>
+                <button type="button" class="modal-close" data-close-modal="tagModal" aria-label="Đóng">✕</button>
+            </div>
+
+            <form id="tagForm" class="modal-body" novalidate>
+                <input type="hidden" id="tagId" value="">
+
+                <div class="form-group">
+                    <label for="tagNameInput" class="form-label">Tên thẻ (tối đa 60 ký tự)</label>
+                    <input
+                        type="text"
+                        id="tagNameInput"
+                        class="form-control"
+                        placeholder="Ví dụ: MySQL, Closure, Security..."
+                        maxlength="60"
+                        required
+                    >
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-outline" data-close-modal="tagModal">Hủy</button>
+                    <button type="submit" id="saveTagBtn" class="btn-primary">Tạo thẻ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- jQuery CDN & Summernote Lite JS -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/summernote@0.8.20/dist/summernote-lite.min.js"></script>
     <script src="js/api.js"></script>
-    <script src="js/admin.js"></script>
+    <script src="js/admin.js?v=20261220-gd"></script>
 </body>
 </html>

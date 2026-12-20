@@ -15,6 +15,8 @@ USE `my_knowledge`;
 -- ------------------------------------------------------------
 -- 1. Bảng `users`: Quản lý tài khoản người dùng / quản trị viên
 -- ------------------------------------------------------------
+DROP TABLE IF EXISTS `post_tags`;
+DROP TABLE IF EXISTS `tags`;
 DROP TABLE IF EXISTS `posts`;
 DROP TABLE IF EXISTS `categories`;
 DROP TABLE IF EXISTS `users`;
@@ -36,13 +38,19 @@ CREATE TABLE `users` (
 -- ------------------------------------------------------------
 CREATE TABLE `categories` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `parent_id` INT UNSIGNED NULL,
   `name` VARCHAR(100) NOT NULL,
   `slug` VARCHAR(120) NOT NULL,
   `description` TEXT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_categories_slug` (`slug`)
+  UNIQUE KEY `uq_categories_slug` (`slug`),
+  KEY `idx_categories_parent_id` (`parent_id`),
+  CONSTRAINT `fk_categories_parent`
+    FOREIGN KEY (`parent_id`) REFERENCES `categories` (`id`)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
@@ -56,6 +64,7 @@ CREATE TABLE `posts` (
   `slug` VARCHAR(255) NOT NULL,
   `excerpt` TEXT NULL COMMENT 'Tóm tắt ngắn bài viết',
   `content` LONGTEXT NOT NULL COMMENT 'Nội dung chi tiết (Markdown hoặc HTML)',
+  `thumbnail` VARCHAR(255) NULL COMMENT 'Đường dẫn hoặc URL ảnh bìa',
   `status` ENUM('draft', 'published') NOT NULL DEFAULT 'published',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -64,6 +73,9 @@ CREATE TABLE `posts` (
   KEY `idx_posts_user_id` (`user_id`),
   KEY `idx_posts_category_id` (`category_id`),
   KEY `idx_posts_status` (`status`),
+  KEY `idx_posts_status_created` (`status`, `created_at`),
+  KEY `idx_posts_cat_status_created` (`category_id`, `status`, `created_at`),
+  FULLTEXT KEY `ft_posts_title_content` (`title`, `content`),
   CONSTRAINT `fk_posts_user`
     FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
     ON DELETE SET NULL
@@ -71,6 +83,33 @@ CREATE TABLE `posts` (
   CONSTRAINT `fk_posts_category`
     FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`)
     ON DELETE SET NULL
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 4. Bảng `tags` và `post_tags`: Hệ thống thẻ gắn (Nhiều - Nhiều)
+-- ------------------------------------------------------------
+CREATE TABLE `tags` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(60) NOT NULL,
+  `slug` VARCHAR(80) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_tags_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `post_tags` (
+  `post_id` INT UNSIGNED NOT NULL,
+  `tag_id` INT UNSIGNED NOT NULL,
+  PRIMARY KEY (`post_id`, `tag_id`),
+  KEY `idx_post_tags_tag_id` (`tag_id`),
+  CONSTRAINT `fk_post_tags_post`
+    FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT `fk_post_tags_tag`
+    FOREIGN KEY (`tag_id`) REFERENCES `tags` (`id`)
+    ON DELETE CASCADE
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

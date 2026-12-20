@@ -43,10 +43,25 @@
         });
     }
 
+    function convertGoogleDriveUrl(url) {
+        const fileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+        if (fileMatch) {
+            return `https://drive.google.com/thumbnail?id=${fileMatch[1]}&sz=w1200`;
+        }
+        const queryMatch = url.match(/drive\.google\.com\/(?:open|uc)\?[^#]*[?&]?id=([a-zA-Z0-9_-]+)/i);
+        if (queryMatch) {
+            return `https://drive.google.com/thumbnail?id=${queryMatch[1]}&sz=w1200`;
+        }
+        return url;
+    }
+
     function resolveMediaUrl(path) {
         if (!path) return '';
         const trimmed = String(path).trim();
-        if (/^(https?:)?\/\//i.test(trimmed) || trimmed.startsWith('data:') || trimmed.startsWith('../')) {
+        if (/^(https?:)?\/\//i.test(trimmed)) {
+            return convertGoogleDriveUrl(trimmed);
+        }
+        if (trimmed.startsWith('data:') || trimmed.startsWith('../')) {
             return trimmed;
         }
         if (trimmed.startsWith('backend/')) {
@@ -401,162 +416,612 @@
     }
 
     // ============================================================
-    // 2. Trang chủ (index.html)
+    // 2. Trang chủ (index.html — Giao diện Magazine / Sforum)
     // ============================================================
     function initHomePage() {
         const state = {
+            categories: [],
+            allPosts: [],
+            filteredPosts: [],
             categoryId: '',
-            categoryName: 'Tất cả kiến thức',
+            categoryName: 'Trang chủ',
+            tagSlug: '',
             searchQuery: '',
+            latestShown: 7,
+            filteredShown: 10,
         };
 
+        const LATEST_STEP = 7;
+        const FILTERED_STEP = 10;
         let searchTimer = null;
 
-        function buildPostsEndpoint() {
-            const params = new URLSearchParams();
-            if (state.categoryId !== '') {
-                params.set('category_id', state.categoryId);
-            }
-            if (state.searchQuery !== '') {
-                params.set('q', state.searchQuery);
-            }
-            const qs = params.toString();
-            return qs ? `posts.php?${qs}` : 'posts.php';
+        function getCategoryIcon(slugOrName) {
+            const key = String(slugOrName || '').toLowerCase();
+            if (key.includes('lap-trinh') || key.includes('lập trình')) return '💻';
+            if (key.includes('doc-sach') || key.includes('đọc sách')) return '📚';
+            if (key.includes('ky-nang') || key.includes('kỹ năng')) return '🎯';
+            if (key.includes('ai') || key.includes('cong-nghe')) return '🤖';
+            if (key.includes('javascript') || key.includes('js')) return '⚡';
+            if (key.includes('mang') || key.includes('mạng')) return '🌐';
+            return '📌';
         }
 
-        function renderCategories(categories) {
-            const $list = $('#categoryList');
-            const totalCount = categories.reduce((sum, cat) => sum + (Number(cat.post_count) || 0), 0);
+        function getPostUrl(post) {
+            return post.slug
+                ? `post.html?slug=${encodeURIComponent(post.slug)}`
+                : `post.html?id=${encodeURIComponent(post.id)}`;
+        }
 
-            const itemsHtml = [
+        function getPostThumb(post) {
+            const resolved = resolveMediaUrl(post.thumbnail);
+            if (resolved) return resolved;
+            return `https://picsum.photos/seed/knowledge-post-${Number(post.id) || 1}/800/450`;
+        }
+
+        function getPostExcerpt(post) {
+            return post.excerpt || stripMarkdown(post.content);
+        }
+
+        function getPostsByCategory(catId) {
+            const childIds = state.categories
+                .filter((c) => Number(c.parent_id) === Number(catId))
+                .map((c) => Number(c.id));
+            return state.allPosts.filter((p) => {
+                const pid = Number(p.category_id);
+                return pid === Number(catId) || childIds.includes(pid);
+            });
+        }
+
+        function renderSidebarAndFooter(categories) {
+            const $list = $('#categoryList');
+            const $footerCats = $('#footerCategories');
+
+            const navHtml = [
                 `<li>
-                    <button type="button" class="category-item active" data-category-id="" data-category-name="Tất cả kiến thức">
-                        <span>Tất cả bài viết</span>
-                        <span class="category-count">${totalCount}</span>
+                    <button type="button" class="sf-nav-item active" data-category-id="" data-category-name="Trang chủ">
+                        <span class="sf-nav-left">
+                            <span class="sf-nav-icon" aria-hidden="true">🏠</span>
+                            <span class="sf-nav-label">Trang chủ</span>
+                        </span>
+                        <span class="sf-nav-chevron" aria-hidden="true">›</span>
                     </button>
                 </li>`,
             ];
 
-            categories.forEach((cat) => {
+            const footerHtml = [];
+            const roots = categories.filter((c) => c.parent_id === null);
+            const childrenByParent = {};
+            categories.forEach((c) => {
+                if (c.parent_id !== null) {
+                    const pid = Number(c.parent_id);
+                    if (!childrenByParent[pid]) childrenByParent[pid] = [];
+                    childrenByParent[pid].push(c);
+                }
+            });
+
+            roots.forEach((cat) => {
+                const id = Number(cat.id);
                 const name = escapeHtml(cat.name);
-                const count = Number(cat.post_count) || 0;
-                itemsHtml.push(
+                const icon = getCategoryIcon(cat.slug || cat.name);
+                const children = childrenByParent[id] || [];
+
+                const childrenHtml = children.length
+                    ? `<ul class="sf-nav-children">${children
+                          .map((ch) => {
+                              const chId = Number(ch.id);
+                              const chName = escapeHtml(ch.name);
+                              return `<li><button type="button" class="sf-nav-child-item sf-cat-trigger" data-category-id="${chId}" data-category-name="${chName}"><span>${chName}</span></button></li>`;
+                          })
+                          .join('')}</ul>`
+                    : '';
+
+                navHtml.push(
                     `<li>
-                        <button type="button" class="category-item" data-category-id="${Number(cat.id)}" data-category-name="${name}">
-                            <span>${name}</span>
-                            <span class="category-count">${count}</span>
+                        <button type="button" class="sf-nav-item" data-category-id="${id}" data-category-name="${name}">
+                            <span class="sf-nav-left">
+                                <span class="sf-nav-icon" aria-hidden="true">${icon}</span>
+                                <span class="sf-nav-label">${name}</span>
+                            </span>
+                            <span class="sf-nav-chevron" aria-hidden="true">›</span>
                         </button>
+                        ${childrenHtml}
                     </li>`
+                );
+
+                footerHtml.push(
+                    `<li><button type="button" class="sf-cat-trigger" data-category-id="${id}" data-category-name="${name}">${name} (${Number(cat.post_count) || 0})</button></li>`
                 );
             });
 
-            $list.html(itemsHtml.join(''));
+            $list.html(navHtml.join(''));
+            $footerCats.html(footerHtml.join(''));
         }
 
-        function renderPosts(posts) {
-            const $grid = $('#postsGrid');
-            const $empty = $('#emptyState');
-            const $meta = $('#postResultMeta');
+        function renderHotTopics() {
+            const $strip = $('#hotTopicsStrip');
+            const html = state.categories.slice(0, 6).map((cat) => {
+                const catPosts = getPostsByCategory(cat.id);
+                const cover = catPosts.length
+                    ? getPostThumb(catPosts[0])
+                    : `https://picsum.photos/seed/topic-${escapeHtml(cat.slug || cat.id)}/400/500`;
+                const name = escapeHtml(cat.name);
+                const count = Number(cat.post_count) || catPosts.length;
 
-            $('#currentSectionTitle').text(state.categoryName);
-            $meta.text(`${posts.length} bài viết`);
+                return `
+                    <button type="button" class="sf-topic-card sf-cat-trigger" data-category-id="${Number(cat.id)}" data-category-name="${name}">
+                        <img src="${escapeHtml(cover)}" alt="${name}" loading="lazy">
+                        <div class="sf-topic-overlay">
+                            <span class="sf-topic-tag">#${name}</span>
+                            <span class="sf-topic-count">${count} bài viết</span>
+                        </div>
+                    </button>
+                `;
+            });
+            $strip.html(html.join(''));
+        }
 
-            if (!posts.length) {
-                $grid.addClass('hidden').empty();
-                $empty.removeClass('hidden');
+        function renderFeatured() {
+            const $grid = $('#featuredGrid');
+            const featured = state.allPosts.slice(0, 4);
+            if (!featured.length) {
+                $grid.empty();
                 return;
             }
 
-            $empty.addClass('hidden');
+            const hero = featured[0];
+            const heroUrl = getPostUrl(hero);
+            const heroTitle = escapeHtml(hero.title);
+            const heroCat = escapeHtml(hero.category_name || 'Kiến thức');
+            const heroExcerpt = escapeHtml(getPostExcerpt(hero));
+            const heroDate = escapeHtml(formatDate(hero.created_at));
+            const heroThumb = escapeHtml(getPostThumb(hero));
 
-            const cardsHtml = posts.map((post) => {
-                const postUrl = post.slug
-                    ? `post.html?slug=${encodeURIComponent(post.slug)}`
-                    : `post.html?id=${encodeURIComponent(post.id)}`;
+            const sideItems = featured.slice(1).map((post) => {
+                const url = getPostUrl(post);
                 const title = escapeHtml(post.title);
-                const categoryName = escapeHtml(post.category_name || 'Chưa phân loại');
-                const previewRaw = post.excerpt || stripMarkdown(post.content);
-                const preview = escapeHtml(previewRaw);
-                const dateText = escapeHtml(formatDate(post.created_at));
-                const thumbSrc = resolveMediaUrl(post.thumbnail);
-
-                const thumbHtml = thumbSrc
-                    ? `<img class="post-thumb" src="${escapeHtml(thumbSrc)}" alt="${title}" loading="lazy">`
-                    : '';
+                const cat = escapeHtml(post.category_name || 'Kiến thức');
+                const date = escapeHtml(formatDate(post.created_at));
+                const thumb = escapeHtml(getPostThumb(post));
 
                 return `
-                    <a href="${postUrl}" class="post-card">
-                        ${thumbHtml}
-                        <div class="post-card-body">
-                            <span class="post-badge">${categoryName}</span>
-                            <h2 class="post-title">${title}</h2>
-                            <p class="post-excerpt">${preview}</p>
-                            <div class="post-footer">
-                                <span>${dateText}</span>
-                                <span class="post-read-more">Đọc tiếp →</span>
+                    <a href="${url}" class="sf-mini-row">
+                        <img class="sf-mini-thumb" src="${thumb}" alt="${title}" loading="lazy">
+                        <div>
+                            <h3 class="sf-mini-title">${title}</h3>
+                            <div class="sf-meta">
+                                <span>${cat}</span>
+                                <span>• ${date}</span>
                             </div>
                         </div>
                     </a>
                 `;
             });
 
-            $grid.html(cardsHtml.join('')).removeClass('hidden');
+            $grid.html(`
+                <a href="${heroUrl}" class="sf-hero-card">
+                    <img src="${heroThumb}" alt="${heroTitle}">
+                    <div class="sf-hero-overlay">
+                        <span class="sf-badge-red">${heroCat}</span>
+                        <h2 class="sf-hero-title">${heroTitle}</h2>
+                        <p class="sf-hero-excerpt">${heroExcerpt}</p>
+                        <div class="sf-meta">
+                            <span>Quản trị viên</span>
+                            <span>• ${heroDate}</span>
+                        </div>
+                    </div>
+                </a>
+                <div class="sf-featured-stack">
+                    ${sideItems.join('')}
+                </div>
+            `);
         }
 
-        async function loadPosts() {
-            const $loading = $('#loadingState');
-            const $grid = $('#postsGrid');
-            const $empty = $('#emptyState');
+        function renderFourCards($container, posts) {
+            const html = posts.map((post) => {
+                const url = getPostUrl(post);
+                const title = escapeHtml(post.title);
+                const cat = escapeHtml(post.category_name || 'Kiến thức');
+                const date = escapeHtml(formatDate(post.created_at));
+                const thumb = escapeHtml(getPostThumb(post));
 
+                return `
+                    <a href="${url}" class="sf-v-card">
+                        <div class="sf-v-thumb-wrap">
+                            <img class="sf-v-thumb" src="${thumb}" alt="${title}" loading="lazy">
+                        </div>
+                        <h3 class="sf-v-title">${title}</h3>
+                        <div class="sf-meta">
+                            <span>${cat}</span>
+                            <span>• ${date}</span>
+                        </div>
+                    </a>
+                `;
+            });
+            $container.html(html.join(''));
+        }
+
+        function buildFeedRowHtml(post) {
+            const url = getPostUrl(post);
+            const title = escapeHtml(post.title);
+            const cat = escapeHtml(post.category_name || 'Chưa phân loại');
+            const excerpt = escapeHtml(getPostExcerpt(post));
+            const date = escapeHtml(formatDate(post.created_at));
+            const thumb = escapeHtml(getPostThumb(post));
+
+            return `
+                <a href="${url}" class="sf-feed-item">
+                    <div class="sf-feed-thumb-wrap">
+                        <img class="sf-feed-thumb" src="${thumb}" alt="${title}" loading="lazy">
+                    </div>
+                    <div>
+                        <h3 class="sf-feed-title">${title}</h3>
+                        <p class="sf-feed-excerpt">${excerpt}</p>
+                        <div class="sf-meta">
+                            <span>${cat}</span>
+                            <span>• ${date}</span>
+                        </div>
+                    </div>
+                </a>
+            `;
+        }
+
+        function renderLatestFeed() {
+            const latestPool = state.allPosts.slice(8);
+            const pool = latestPool.length ? latestPool : state.allPosts;
+            const visible = pool.slice(0, state.latestShown);
+
+            $('#latestFeed').html(visible.map(buildFeedRowHtml).join(''));
+
+            const remaining = pool.length - visible.length;
+            const $btn = $('#loadMoreLatestBtn');
+            if (remaining > 0) {
+                $btn.text(`Xem thêm (${remaining} bài) ⌄`).removeClass('hidden');
+            } else {
+                $btn.addClass('hidden');
+            }
+        }
+
+        function renderSidebarWidgets() {
+            const $wrap = $('#sidebarWidgets');
+            const preferred = state.categories.filter((c) => {
+                const s = String(c.slug || '').toLowerCase();
+                return s.includes('ai') || s.includes('javascript');
+            });
+            const widgetCats = preferred.length >= 2 ? preferred.slice(0, 2) : state.categories.slice(0, 2);
+
+            const html = widgetCats.map((cat) => {
+                const catPosts = getPostsByCategory(cat.id).slice(0, 4);
+                if (!catPosts.length) return '';
+
+                const lead = catPosts[0];
+                const rest = catPosts.slice(1);
+                const catName = escapeHtml(cat.name);
+
+                const rowsHtml = rest.map((p) => {
+                    return `
+                        <a href="${getPostUrl(p)}" class="sf-widget-row">
+                            <span class="sf-widget-row-title">${escapeHtml(p.title)}</span>
+                            <img src="${escapeHtml(getPostThumb(p))}" alt="${escapeHtml(p.title)}" loading="lazy">
+                        </a>
+                    `;
+                });
+
+                return `
+                    <div class="sf-widget">
+                        <h3 class="sf-widget-title">${catName}</h3>
+                        <a href="${getPostUrl(lead)}" class="sf-widget-hero">
+                            <img src="${escapeHtml(getPostThumb(lead))}" alt="${escapeHtml(lead.title)}" loading="lazy">
+                            <div class="sf-widget-hero-overlay">${escapeHtml(lead.title)}</div>
+                        </a>
+                        <div class="sf-widget-list">
+                            ${rowsHtml.join('')}
+                        </div>
+                        <div class="sf-widget-foot">
+                            <button type="button" class="sf-more-link sf-cat-trigger" data-category-id="${Number(cat.id)}" data-category-name="${catName}">
+                                Xem thêm ›
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            $wrap.html(html.join(''));
+        }
+
+        function renderHighlightBand() {
+            const bandCat =
+                state.categories.find((c) => String(c.slug || '').includes('lap-trinh')) ||
+                state.categories[0];
+            if (!bandCat) return;
+
+            const catPosts = getPostsByCategory(bandCat.id).slice(0, 4);
+            if (!catPosts.length) return;
+
+            const catName = escapeHtml(bandCat.name);
+            $('#highlightBandTitle').text(bandCat.name.toUpperCase());
+            $('#highlightBandMore')
+                .addClass('sf-cat-trigger')
+                .attr('data-category-id', Number(bandCat.id))
+                .attr('data-category-name', bandCat.name);
+
+            const cards = catPosts.map((p) => {
+                const title = escapeHtml(p.title);
+                return `
+                    <a href="${getPostUrl(p)}" class="sf-poster-card">
+                        <img src="${escapeHtml(getPostThumb(p))}" alt="${title}" loading="lazy">
+                        <div class="sf-poster-overlay">${title}</div>
+                    </a>
+                `;
+            });
+
+            $('#highlightBandGrid').html(cards.join(''));
+            $('#highlightBandSection').removeClass('hidden');
+        }
+
+        function renderCategoryDigestColumns() {
+            const preferredSlugs = ['doc-sach', 'ky-nang', 'mang'];
+            const digestCats = preferredSlugs
+                .map((s) => state.categories.find((c) => String(c.slug || '').includes(s)))
+                .filter(Boolean);
+
+            const selected = digestCats.length >= 3 ? digestCats.slice(0, 3) : state.categories.slice(0, 3);
+            if (!selected.length) return;
+
+            const colsHtml = selected.map((cat) => {
+                const catPosts = getPostsByCategory(cat.id).slice(0, 4);
+                if (!catPosts.length) return '';
+
+                const lead = catPosts[0];
+                const rest = catPosts.slice(1);
+                const catName = escapeHtml(cat.name);
+
+                const listItems = rest.map(
+                    (p) => `<li><a href="${getPostUrl(p)}">${escapeHtml(p.title)}</a></li>`
+                );
+
+                return `
+                    <div class="sf-digest-col">
+                        <a href="${getPostUrl(lead)}" class="sf-digest-thumb-wrap">
+                            <img src="${escapeHtml(getPostThumb(lead))}" alt="${escapeHtml(lead.title)}" loading="lazy">
+                            <span class="sf-digest-badge">${catName}</span>
+                        </a>
+                        <a href="${getPostUrl(lead)}" class="sf-digest-lead">${escapeHtml(lead.title)}</a>
+                        <ul class="sf-digest-list">
+                            ${listItems.join('')}
+                        </ul>
+                        <div class="sf-digest-foot">
+                            <button type="button" class="sf-more-link sf-cat-trigger" data-category-id="${Number(cat.id)}" data-category-name="${catName}">
+                                Xem thêm ›
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            $('#categoryColumnsGrid').html(colsHtml.join(''));
+            $('#categoryColumnsSection').removeClass('hidden');
+        }
+
+        function renderTipsSection() {
+            const tipsCat =
+                state.categories.find((c) => String(c.slug || '').includes('javascript')) ||
+                state.categories[state.categories.length - 1];
+            if (!tipsCat) return;
+
+            const catPosts = getPostsByCategory(tipsCat.id).slice(0, 4);
+            if (!catPosts.length) return;
+
+            $('#tipsSectionTitle').text(`THỦ THUẬT & GHI CHÚ — ${tipsCat.name.toUpperCase()}`);
+            $('#tipsSectionMore')
+                .addClass('sf-cat-trigger')
+                .attr('data-category-id', Number(tipsCat.id))
+                .attr('data-category-name', tipsCat.name);
+
+            renderFourCards($('#tipsGrid'), catPosts);
+            $('#tipsSection').removeClass('hidden');
+        }
+
+        function renderFullHomeView() {
+            $('#filteredView').addClass('hidden');
+            $('#emptyState').addClass('hidden');
+
+            if (!state.allPosts.length) {
+                $('#portalHomeView').addClass('hidden');
+                $('#emptyState').removeClass('hidden');
+                return;
+            }
+
+            state.latestShown = LATEST_STEP;
+            renderHotTopics();
+            renderFeatured();
+            renderFourCards($('#trendingRow'), state.allPosts.slice(4, 8));
+            renderLatestFeed();
+            renderSidebarWidgets();
+            renderHighlightBand();
+            renderCategoryDigestColumns();
+            renderTipsSection();
+
+            $('#portalHomeView').removeClass('hidden');
+        }
+
+        function renderFilteredList() {
+            const posts = state.filteredPosts;
+            const visible = posts.slice(0, state.filteredShown);
+
+            $('#portalHomeView').addClass('hidden');
+
+            if (!posts.length) {
+                $('#filteredView').addClass('hidden');
+                $('#emptyState').removeClass('hidden');
+                return;
+            }
+
+            $('#emptyState').addClass('hidden');
+
+            let heading = state.categoryName;
+            if (state.tagSlug) {
+                heading = `Thẻ: #${state.tagSlug}`;
+            } else if (state.searchQuery) {
+                heading = `Kết quả tìm kiếm: "${state.searchQuery}"`;
+            }
+            $('#filteredTitle').text(heading);
+            $('#filteredCount').text(`Tìm thấy ${posts.length} bài viết`);
+            $('#filteredList').html(visible.map(buildFeedRowHtml).join(''));
+
+            const remaining = posts.length - visible.length;
+            const $btn = $('#loadMoreFilteredBtn');
+            if (remaining > 0) {
+                $btn.text(`Xem thêm (${remaining} bài) ⌄`).removeClass('hidden');
+            } else {
+                $btn.addClass('hidden');
+            }
+
+            $('#filteredView').removeClass('hidden');
+        }
+
+        function setActiveNav(catId) {
+            $('#categoryList .sf-nav-item, #categoryList .sf-nav-child-item').removeClass('active');
+            $(`#categoryList [data-category-id="${catId}"]`).addClass('active');
+        }
+
+        async function loadFilteredPosts() {
+            const $loading = $('#loadingState');
             $loading.removeClass('hidden');
-            $grid.addClass('hidden');
-            $empty.addClass('hidden');
+            $('#portalHomeView').addClass('hidden');
+            $('#filteredView').addClass('hidden');
+            $('#emptyState').addClass('hidden');
+
+            const params = new URLSearchParams();
+            params.set('status', 'published');
+            if (state.categoryId !== '') {
+                params.set('category_id', state.categoryId);
+                params.set('include_children', '1');
+            }
+            if (state.tagSlug !== '') {
+                params.set('tag', state.tagSlug);
+            }
+            if (state.searchQuery !== '') {
+                params.set('q', state.searchQuery);
+            }
 
             try {
-                const res = await apiRequest(buildPostsEndpoint());
-                const posts = Array.isArray(res.data) ? res.data : [];
-                renderPosts(posts);
+                const res = await apiRequest(`posts.php?${params.toString()}`);
+                state.filteredPosts = Array.isArray(res.data) ? res.data : [];
+                state.filteredShown = FILTERED_STEP;
+                renderFilteredList();
             } catch (err) {
-                $grid.addClass('hidden');
-                $empty.removeClass('hidden');
-                $('#postResultMeta').text('');
+                state.filteredPosts = [];
+                renderFilteredList();
             } finally {
                 $loading.addClass('hidden');
             }
         }
 
-        async function loadInitialData() {
-            const categoriesPromise = apiRequest('categories.php')
-                .then((res) => {
-                    const categories = Array.isArray(res.data) ? res.data : [];
-                    renderCategories(categories);
-                })
-                .catch(() => {
-                    // Giữ item mặc định nếu tải danh mục thất bại
-                });
+        function selectCategory(catId, catName) {
+            state.categoryId = String(catId ?? '');
+            state.categoryName = String(catName || 'Trang chủ');
+            state.tagSlug = '';
+            setActiveNav(state.categoryId);
 
-            await Promise.all([categoriesPromise, loadPosts()]);
+            if (state.categoryId === '' && state.searchQuery === '' && state.tagSlug === '') {
+                renderFullHomeView();
+            } else {
+                loadFilteredPosts();
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        // Bấm chọn danh mục
-        $('#categoryList').on('click', '.category-item', function () {
-            const $btn = $(this);
-            $('#categoryList .category-item').removeClass('active');
-            $btn.addClass('active');
+        async function loadInitialData() {
+            const $loading = $('#loadingState');
+            $loading.removeClass('hidden');
 
-            state.categoryId = String($btn.data('category-id') ?? '');
-            state.categoryName = String($btn.data('category-name') || 'Tất cả kiến thức');
-            loadPosts();
+            try {
+                const [catRes, postRes] = await Promise.all([
+                    apiRequest('categories.php'),
+                    apiRequest('posts.php?status=published'),
+                ]);
+
+                state.categories = Array.isArray(catRes.data) ? catRes.data : [];
+                state.allPosts = Array.isArray(postRes.data) ? postRes.data : [];
+
+                renderSidebarAndFooter(state.categories);
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const initialTag = (urlParams.get('tag') || '').trim();
+                if (initialTag) {
+                    state.tagSlug = initialTag;
+                    setActiveNav('');
+                    await loadFilteredPosts();
+                } else {
+                    renderFullHomeView();
+                }
+            } catch (err) {
+                $('#emptyState').removeClass('hidden');
+            } finally {
+                $loading.addClass('hidden');
+            }
+        }
+
+        // Sự kiện chọn danh mục từ sidebar hoặc bất kỳ nút Xem thêm / Chủ đề hot / Footer
+        $(document).on('click', '.sf-nav-item, .sf-cat-trigger', function () {
+            const catId = $(this).attr('data-category-id') ?? '';
+            const catName = $(this).attr('data-category-name') || 'Trang chủ';
+            selectCategory(catId, catName);
+        });
+
+        // Quay về trang chủ
+        $('#backToHomeBtn, #emptyResetBtn').on('click', function () {
+            state.searchQuery = '';
+            $('#searchInput').val('');
+            $('#clearSearchBtn').addClass('hidden');
+            selectCategory('', 'Trang chủ');
+        });
+
+        // Phân trang nút Xem thêm
+        $('#loadMoreLatestBtn').on('click', function () {
+            state.latestShown += LATEST_STEP;
+            renderLatestFeed();
+        });
+
+        $('#loadMoreFilteredBtn').on('click', function () {
+            state.filteredShown += FILTERED_STEP;
+            renderFilteredList();
         });
 
         // Tìm kiếm với debounce 300ms
         $('#searchInput').on('input', function () {
             const value = String($(this).val() || '').trim();
+            $('#clearSearchBtn').toggleClass('hidden', value === '');
             clearTimeout(searchTimer);
             searchTimer = setTimeout(() => {
                 state.searchQuery = value;
-                loadPosts();
+                if (state.categoryId === '' && state.searchQuery === '') {
+                    renderFullHomeView();
+                } else {
+                    loadFilteredPosts();
+                }
             }, 300);
+        });
+
+        $('#clearSearchBtn').on('click', function () {
+            $('#searchInput').val('').trigger('focus');
+            $(this).addClass('hidden');
+            state.searchQuery = '';
+            if (state.categoryId === '') {
+                renderFullHomeView();
+            } else {
+                loadFilteredPosts();
+            }
+        });
+
+        // Nút cuộn lên đầu trang
+        $(window).on('scroll', function () {
+            $('#backToTopBtn').toggleClass('hidden', $(this).scrollTop() < 400);
+        });
+
+        $('#backToTopBtn').on('click', function () {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         });
 
         loadInitialData();
@@ -608,6 +1073,17 @@
 
             const renderedHtml = renderPostContent(post.content);
             $('#postContent').html(sanitizeHtml(renderedHtml));
+
+            const $tagsSec = $('#postTagsSection');
+            if ($tagsSec.length && Array.isArray(post.tags) && post.tags.length > 0) {
+                const chipsHtml = post.tags
+                    .map((t) => `<a href="index.html?tag=${encodeURIComponent(t.slug)}" class="post-tag-chip">#${escapeHtml(t.name)}</a>`)
+                    .join('');
+                $tagsSec.html(`<span class="post-tags-label">Thẻ:</span>${chipsHtml}`).removeClass('hidden');
+            } else {
+                $tagsSec.addClass('hidden').empty();
+            }
+
             $detail.removeClass('hidden');
         } catch (err) {
             $notFound.removeClass('hidden');
@@ -622,7 +1098,7 @@
     $(function () {
         initThemeToggle();
 
-        if ($('#postsGrid').length > 0) {
+        if ($('#portalHomeView').length > 0) {
             initHomePage();
         }
 

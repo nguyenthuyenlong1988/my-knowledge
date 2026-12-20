@@ -6,70 +6,84 @@
     <title>My Knowledge — Kho Lưu Trữ Kiến Thức Cá Nhân</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=20261220-p3">
 </head>
-<body>
-    <!-- Header cố định -->
-    <header class="site-header">
-        <div class="container header-inner">
-            <a href="index.html" class="brand-logo" aria-label="Trang chủ My Knowledge">
-                <span class="brand-icon" aria-hidden="true">📚</span>
-                <span class="brand-text">My Knowledge</span>
+<body class="sf-body">
+    <!-- Top Header đỏ phong cách Sforum -->
+    <header class="sf-header">
+        <div class="sf-container sf-header-inner">
+            <a href="index.html" id="brandHomeLink" class="sf-brand" aria-label="Trang chủ My Knowledge">
+                <span class="sf-brand-mark">M</span>
+                <span class="sf-brand-group">
+                    <span class="sf-brand-name">MyKnowledge</span>
+                    <span class="sf-brand-sub">KHO KIẾN THỨC</span>
+                </span>
             </a>
 
-            <div class="header-actions">
-                <div class="search-box" role="search">
-                    <span class="search-icon" aria-hidden="true">🔍</span>
-                    <input
-                        type="search"
-                        id="searchInput"
-                        class="search-input"
-                        placeholder="Tìm kiếm ghi chú, bài viết..."
-                        aria-label="Tìm kiếm bài viết"
-                        autocomplete="off"
-                    >
-                </div>
+            <div class="sf-search-wrap" role="search">
+                <span class="sf-search-icon" aria-hidden="true">🔍</span>
+                <input
+                    type="search"
+                    id="searchInput"
+                    class="sf-search-input"
+                    placeholder="Tìm kiếm bài viết, kiến thức..."
+                    aria-label="Tìm kiếm bài viết"
+                    autocomplete="off"
+                >
+                <button type="button" id="clearSearchBtn" class="sf-search-clear hidden" aria-label="Xóa tìm kiếm">✕</button>
+            </div>
 
+            <div class="sf-header-right">
                 <button
                     type="button"
                     id="themeToggle"
-                    class="theme-toggle"
+                    class="sf-icon-btn"
                     aria-label="Chuyển đổi giao diện sáng/tối"
                     title="Chuyển đổi Dark Mode"
                 >
                     <span class="theme-icon" aria-hidden="true">🌙</span>
                 </button>
+                <a href="login.html" class="sf-login-btn">
+                    <span aria-hidden="true">👤</span>
+                    <span>Đăng nhập</span>
+                </a>
             </div>
         </div>
     </header>
 
-    <!-- Bố cục chính -->
-    <div class="container main-layout">
-        <!-- Sidebar danh mục bên trái (chuyển thành thanh cuộn ngang trên < 768px) -->
-        <aside class="sidebar" aria-label="Danh mục kiến thức">
-            <h2 class="sidebar-title">Danh mục</h2>
-            <ul id="categoryList" class="category-list">
-                <li>
-                    <button type="button" class="category-item active" data-category-id="">
-                        <span>Tất cả bài viết</span>
-                        <span class="category-count" id="totalPostCount">0</span>
-                    </button>
-                </li>
-            </ul>
+    <!-- Bố cục 2 cột chính -->
+    <div class="sf-container sf-layout">
+        <!-- Sidebar danh mục bên trái -->
+        <aside class="sf-sidebar" aria-label="Danh mục kiến thức">
+            <nav class="sf-nav">
+                <ul id="categoryList" class="sf-nav-list">
+                    <li>
+                        <button type="button" class="sf-nav-item active" data-category-id="">
+                            <span class="sf-nav-left">
+                                <span class="sf-nav-icon" aria-hidden="true">🏠</span>
+                                <span class="sf-nav-label">Trang chủ</span>
+                            </span>
+                            <span class="sf-nav-chevron" aria-hidden="true">›</span>
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+
+            <div class="sf-sidebar-foot">
+                <a href="admin.html" class="sf-sidebar-admin-link">
+                    <span>Quản trị nội dung</span>
+                    <span aria-hidden="true">↗</span>
+                </a>
+            </div>
         </aside>
 
-        <!-- Khu vực hiển thị bài viết -->
-        <main class="content-area">
-            <div class="content-header">
-                <h1 id="currentSectionTitle" class="section-title">Tất cả kiến thức</h1>
-                <p id="postResultMeta" class="section-meta"></p>
-            </div>
-
+        <!-- Khu vực nội dung chính -->
+        <main class="sf-main">
             <!-- Trạng thái Loading -->
             <div id="loadingState" class="state-box loading-state" aria-live="polite">
                 <div class="spinner" aria-hidden="true"></div>
-                <p class="state-text">Đang tải dữ liệu...</p>
+                <p class="state-text">Đang tải dữ liệu kiến thức...</p>
             </div>
 
             <!-- Trạng thái Rỗng -->
@@ -77,24 +91,155 @@
                 <div class="empty-icon" aria-hidden="true">📭</div>
                 <h2 class="empty-title">Không tìm thấy bài viết nào</h2>
                 <p class="state-text">Thử thay đổi từ khóa tìm kiếm hoặc chọn danh mục khác.</p>
+                <button type="button" id="emptyResetBtn" class="btn-primary">← Quay về trang chủ</button>
             </div>
 
-            <!-- Lưới thẻ bài viết -->
-            <div id="postsGrid" class="posts-grid hidden"></div>
+            <!-- Giao diện Trang chủ đầy đủ (Magazine Portal) -->
+            <div id="portalHomeView" class="sf-home-view hidden">
+                <!-- 1. CHỦ ĐỀ HOT -->
+                <section class="sf-section">
+                    <div class="sf-section-head">
+                        <h2 class="sf-section-title">CHỦ ĐỀ HOT</h2>
+                    </div>
+                    <div id="hotTopicsStrip" class="sf-topics-grid"></div>
+                </section>
+
+                <!-- 2. NỔI BẬT NHẤT -->
+                <section class="sf-section">
+                    <div class="sf-section-head">
+                        <h2 class="sf-section-title">NỔI BẬT NHẤT</h2>
+                    </div>
+                    <div id="featuredGrid" class="sf-featured-grid"></div>
+                </section>
+
+                <!-- 3. XEM NHIỀU TUẦN QUA -->
+                <section class="sf-section">
+                    <div class="sf-section-head">
+                        <h2 class="sf-section-title">XEM NHIỀU TUẦN QUA</h2>
+                    </div>
+                    <div id="trendingRow" class="sf-cards-4"></div>
+                </section>
+
+                <!-- 4. Banner CTA -->
+                <section class="sf-section">
+                    <div class="sf-banner">
+                        <div class="sf-banner-content">
+                            <div class="sf-banner-badge">📚 MY KNOWLEDGE HUB</div>
+                            <h2 class="sf-banner-title">LƯU TRỮ &amp; HỆ THỐNG HÓA KIẾN THỨC CÁ NHÂN</h2>
+                            <p class="sf-banner-sub">Cập nhật ghi chú lập trình, đọc sách, AI &amp; kỹ năng thực chiến mỗi ngày</p>
+                        </div>
+                        <a href="admin.html" class="sf-banner-cta">VIẾT BÀI MỚI →</a>
+                    </div>
+                </section>
+
+                <!-- 5. BÀI VIẾT MỚI NHẤT (Trái) + Widget Danh mục (Phải) -->
+                <section class="sf-section sf-news-split">
+                    <div class="sf-news-col">
+                        <div class="sf-section-head">
+                            <h2 class="sf-section-title">BÀI VIẾT MỚI NHẤT</h2>
+                        </div>
+                        <div id="latestFeed" class="sf-feed-list"></div>
+                        <div class="sf-load-more-wrap">
+                            <button type="button" id="loadMoreLatestBtn" class="sf-load-more-btn hidden">
+                                Xem thêm ⌄
+                            </button>
+                        </div>
+                    </div>
+
+                    <aside id="sidebarWidgets" class="sf-widgets-col"></aside>
+                </section>
+
+                <!-- 6. Khối danh mục nổi bật nền xám (giống khối S-GAMES) -->
+                <section id="highlightBandSection" class="sf-section sf-highlight-band hidden">
+                    <div class="sf-section-head">
+                        <h2 id="highlightBandTitle" class="sf-section-title"></h2>
+                        <button type="button" id="highlightBandMore" class="sf-more-link">Xem thêm ›</button>
+                    </div>
+                    <div id="highlightBandGrid" class="sf-poster-4"></div>
+                </section>
+
+                <!-- 7. Lưới 3 cột danh mục (giống Trên tay / Đánh giá / Tư vấn) -->
+                <section id="categoryColumnsSection" class="sf-section hidden">
+                    <div id="categoryColumnsGrid" class="sf-digest-3"></div>
+                </section>
+
+                <!-- 8. Khối bài viết ngang cuối trang (giống Thủ thuật - Mẹo hay) -->
+                <section id="tipsSection" class="sf-section hidden">
+                    <div class="sf-section-head">
+                        <h2 id="tipsSectionTitle" class="sf-section-title"></h2>
+                        <button type="button" id="tipsSectionMore" class="sf-more-link">Xem thêm ›</button>
+                    </div>
+                    <div id="tipsGrid" class="sf-cards-4"></div>
+                </section>
+            </div>
+
+            <!-- Giao diện Lọc theo danh mục / Kết quả tìm kiếm -->
+            <div id="filteredView" class="sf-filtered-view hidden">
+                <div class="sf-filtered-header">
+                    <div>
+                        <h1 id="filteredTitle" class="sf-filtered-title">Danh mục</h1>
+                        <p id="filteredCount" class="sf-filtered-meta"></p>
+                    </div>
+                    <button type="button" id="backToHomeBtn" class="btn-outline btn-sm">← Về trang chủ</button>
+                </div>
+
+                <div id="filteredList" class="sf-feed-list"></div>
+
+                <div class="sf-load-more-wrap">
+                    <button type="button" id="loadMoreFilteredBtn" class="sf-load-more-btn hidden">
+                        Xem thêm ⌄
+                    </button>
+                </div>
+            </div>
         </main>
     </div>
 
-    <!-- Footer -->
-    <footer class="site-footer">
-        <div class="container footer-inner">
-            <p class="footer-copy">© 2026 My Knowledge — Ghi chú &amp; lưu trữ kiến thức cá nhân.</p>
-            <a href="login.html" class="footer-link">Đăng nhập quản trị →</a>
+    <!-- Footer tối màu phong cách Sforum -->
+    <footer class="sf-footer">
+        <div class="sf-container sf-footer-grid">
+            <div class="sf-footer-brand">
+                <div class="sf-brand">
+                    <span class="sf-brand-mark">M</span>
+                    <span class="sf-brand-group">
+                        <span class="sf-brand-name">MyKnowledge</span>
+                        <span class="sf-brand-sub">KHO KIẾN THỨC</span>
+                    </span>
+                </div>
+                <p class="sf-footer-desc">
+                    Website lưu trữ kiến thức cá nhân theo kiến trúc tách biệt Frontend (HTML/CSS/JS/jQuery) và Backend (PHP REST API + MySQL).
+                </p>
+            </div>
+
+            <div>
+                <h3 class="sf-footer-heading">Danh mục kiến thức</h3>
+                <ul id="footerCategories" class="sf-footer-links"></ul>
+            </div>
+
+            <div>
+                <h3 class="sf-footer-heading">Quản lý hệ thống</h3>
+                <ul class="sf-footer-links">
+                    <li><a href="index.html">Trang chủ</a></li>
+                    <li><a href="login.html">Đăng nhập quản trị</a></li>
+                    <li><a href="admin.html">Trang quản lý bài viết</a></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="sf-footer-bottom">
+            <div class="sf-container">
+                <p>© 2026 My Knowledge — Ghi chú &amp; lưu trữ kiến thức cá nhân.</p>
+            </div>
         </div>
     </footer>
+
+    <!-- Nút cuộn lên đầu trang -->
+    <button type="button" id="backToTopBtn" class="sf-back-top hidden" aria-label="Lên đầu trang" title="Lên đầu trang">
+        ↑
+    </button>
 
     <!-- jQuery CDN bản mới nhất -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="js/api.js"></script>
-    <script src="js/public.js"></script>
+    <script src="js/public.js?v=20261220-gd"></script>
 </body>
 </html>

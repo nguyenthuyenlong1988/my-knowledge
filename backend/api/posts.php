@@ -101,7 +101,143 @@ function formatPostRow(array $post): array
 }
 
 /**
- * Lấy chi tiết 1 bài viết theo ID kèm category_name.
+ * Lấy danh sách tag cho một bài viết.
+ */
+function fetchTagsForPost(PDO $pdo, int $postId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT t.id, t.name, t.slug
+         FROM tags t
+         INNER JOIN post_tags pt ON pt.tag_id = t.id
+         WHERE pt.post_id = :post_id
+         ORDER BY t.name ASC'
+    );
+    $stmt->execute([':post_id' => $postId]);
+    $rows = $stmt->fetchAll();
+
+    foreach ($rows as &$row) {
+        $row['id'] = (int) $row['id'];
+    }
+    unset($row);
+
+    return $rows;
+}
+
+/**
+ * Gắn mảng tags cho danh sách nhiều bài viết bằng 1 truy vấn batch (tránh N+1).
+ */
+function attachTagsToPosts(PDO $pdo, array $posts): array
+{
+    if (empty($posts)) {
+        return $posts;
+    }
+
+    $postIds = array_map(static fn(array $p): int => (int) $p['id'], $posts);
+    $placeholders = implode(', ', array_fill(0, count($postIds), '?'));
+
+    $stmt = $pdo->prepare(
+        "SELECT pt.post_id, t.id, t.name, t.slug
+         FROM post_tags pt
+         INNER JOIN tags t ON t.id = pt.tag_id
+         WHERE pt.post_id IN ({$placeholders})
+         ORDER BY t.name ASC"
+    );
+    $stmt->execute($postIds);
+
+    $tagsByPost = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $pid = (int) $row['post_id'];
+        $tagsByPost[$pid][] = [
+            'id'   => (int) $row['id'],
+            'name' => $row['name'],
+            'slug' => $row['slug'],
+        ];
+    }
+
+    foreach ($posts as &$post) {
+        $post['tags'] = $tagsByPost[(int) $post['id']] ?? [];
+    }
+    unset($post);
+
+    return $posts;
+}
+
+/**
+ * Đồng bộ danh sách tag (tối đa 10 tag) cho bài viết trong bảng tags & post_tags.
+ */
+function syncPostTags(PDO $pdo, int $postId, array $rawTags): void
+{
+    $cleanNames = [];
+    foreach ($rawTags as $item) {
+        $name = '';
+        if (is_array($item) && isset($item['name'])) {
+            $name = trim((string) $item['name']);
+        } elseif (is_string($item) || is_int($item)) {
+            $name = trim((string) $item);
+        }
+        $name = ltrim($name, '#');
+        $name = trim($name);
+        if ($name !== '' && mb_strlen($name) <= 60) {
+            $cleanNames[] = $name;
+        }
+    }
+
+    $cleanNames = array_slice(array_values(array_unique($cleanNames)), 0, 10);
+
+    $deleteStmt = $pdo->prepare('DELETE FROM post_tags WHERE post_id = :post_id');
+    $deleteStmt->execute([':post_id' => $postId]);
+
+    if (empty($cleanNames)) {
+        return;
+    }
+
+    $findTagStmt = $pdo->prepare('SELECT id FROM tags WHERE slug = :slug LIMIT 1');
+    $insertTagStmt = $pdo->prepare('INSERT INTO tags (name, slug) VALUES (:name, :slug)');
+    $linkStmt = $pdo->prepare('INSERT IGNORE INTO post_tags (post_id, tag_id) VALUES (:post_id, :tag_id)');
+
+    foreach ($cleanNames as $tagName) {
+        $slug = createPostSlug($tagName);
+        $findTagStmt->execute([':slug' => $slug]);
+        $tagId = $findTagStmt->fetchColumn();
+
+        if ($tagId === false) {
+            $insertTagStmt->execute([
+                ':name' => $tagName,
+                ':slug' => $slug,
+            ]);
+            $tagId = (int) $pdo->lastInsertId();
+        } else {
+            $tagId = (int) $tagId;
+        }
+
+        $linkStmt->execute([
+            ':post_id' => $postId,
+            ':tag_id'  => $tagId,
+        ]);
+    }
+}
+
+/**
+ * Chuẩn hóa chuỗi tìm kiếm sang cú pháp MySQL FULLTEXT BOOLEAN MODE.
+ * Trả về chuỗi rỗng nếu từ khóa quá ngắn (< 3 ký tự) để tự động fallback về LIKE.
+ */
+function buildFullTextQuery(string $keyword): string
+{
+    $cleaned = preg_replace('/[+\-><()~*"@]+/', ' ', $keyword) ?? '';
+    $tokens = preg_split('/\s+/u', trim($cleaned)) ?: [];
+    $validTokens = [];
+
+    foreach ($tokens as $token) {
+        if (mb_strlen($token) >= 3) {
+            $validTokens[] = '+' . $token . '*';
+        }
+    }
+
+    return implode(' ', $validTokens);
+}
+
+/**
+ * Lấy chi tiết 1 bài viết theo ID kèm category_name và tags.
  */
 function fetchPostById(PDO $pdo, int $id): ?array
 {
@@ -115,7 +251,13 @@ function fetchPostById(PDO $pdo, int $id): ?array
     $stmt->execute([':id' => $id]);
     $post = $stmt->fetch();
 
-    return $post ? formatPostRow($post) : null;
+    if (!$post) {
+        return null;
+    }
+
+    $formatted = formatPostRow($post);
+    $formatted['tags'] = fetchTagsForPost($pdo, (int) $formatted['id']);
+    return $formatted;
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -146,43 +288,144 @@ if ($method === 'GET') {
         if (!$post) {
             sendJson('error', 'Không tìm thấy bài viết', null, 404);
         }
-        sendJson('success', 'Lấy chi tiết bài viết thành công', formatPostRow($post), 200);
+        $formatted = formatPostRow($post);
+        $formatted['tags'] = fetchTagsForPost($pdo, (int) $formatted['id']);
+        sendJson('success', 'Lấy chi tiết bài viết thành công', $formatted, 200);
     }
 
     $conditions = [];
     $params = [];
 
     if (isset($_GET['category_id']) && $_GET['category_id'] !== '') {
-        $categoryId = (int) $_GET['category_id'];
-        if ($categoryId > 0) {
-            $conditions[] = 'p.category_id = :category_id';
-            $params[':category_id'] = $categoryId;
+        $rawCategory = trim((string) $_GET['category_id']);
+        if ($rawCategory === 'uncategorized') {
+            $conditions[] = 'p.category_id IS NULL';
+        } else {
+            $categoryId = (int) $rawCategory;
+            if ($categoryId > 0) {
+                $includeChildren = trim((string) ($_GET['include_children'] ?? '')) === '1';
+                if ($includeChildren) {
+                    $conditions[] = '(p.category_id = :category_id OR p.category_id IN (SELECT id FROM categories WHERE parent_id = :parent_cat_id))';
+                    $params[':category_id'] = $categoryId;
+                    $params[':parent_cat_id'] = $categoryId;
+                } else {
+                    $conditions[] = 'p.category_id = :category_id';
+                    $params[':category_id'] = $categoryId;
+                }
+            }
+        }
+    }
+
+    if (isset($_GET['tag']) && trim((string) $_GET['tag']) !== '') {
+        $tagSlug = trim((string) $_GET['tag']);
+        $conditions[] = 'EXISTS (SELECT 1 FROM post_tags pt INNER JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = p.id AND t.slug = :tag_slug)';
+        $params[':tag_slug'] = $tagSlug;
+    } elseif (isset($_GET['tag_id']) && (int) $_GET['tag_id'] > 0) {
+        $conditions[] = 'EXISTS (SELECT 1 FROM post_tags pt WHERE pt.post_id = p.id AND pt.tag_id = :tag_id)';
+        $params[':tag_id'] = (int) $_GET['tag_id'];
+    }
+
+    if (isset($_GET['status'])) {
+        $statusFilter = trim((string) $_GET['status']);
+        if (in_array($statusFilter, ['published', 'draft'], true)) {
+            $conditions[] = 'p.status = :status';
+            $params[':status'] = $statusFilter;
         }
     }
 
     if (isset($_GET['q'])) {
         $keyword = trim((string) $_GET['q']);
         if ($keyword !== '') {
-            $conditions[] = '(p.title LIKE :q_title OR p.content LIKE :q_content)';
-            $likeKeyword = '%' . $keyword . '%';
-            $params[':q_title'] = $likeKeyword;
-            $params[':q_content'] = $likeKeyword;
+            $ftQuery = buildFullTextQuery($keyword);
+            if ($ftQuery !== '') {
+                $conditions[] = 'MATCH(p.title, p.content) AGAINST (:ft_query IN BOOLEAN MODE)';
+                $params[':ft_query'] = $ftQuery;
+            } else {
+                $conditions[] = '(p.title LIKE :q_title OR p.content LIKE :q_content)';
+                $likeKeyword = '%' . $keyword . '%';
+                $params[':q_title'] = $likeKeyword;
+                $params[':q_content'] = $likeKeyword;
+            }
         }
     }
 
-    $sql = 'SELECT p.*, c.name AS category_name
-            FROM posts p
-            LEFT JOIN categories c ON p.category_id = c.id';
+    $sortKey = trim((string) ($_GET['sort'] ?? 'newest'));
+    $orderBy = match ($sortKey) {
+        'oldest'    => 'p.created_at ASC, p.id ASC',
+        'updated'   => 'p.updated_at DESC, p.id DESC',
+        'title_asc' => 'p.title ASC, p.id DESC',
+        default     => 'p.created_at DESC, p.id DESC',
+    };
 
-    if (!empty($conditions)) {
-        $sql .= ' WHERE ' . implode(' AND ', $conditions);
+    $whereClause = !empty($conditions) ? (' WHERE ' . implode(' AND ', $conditions)) : '';
+
+    // Chế độ phân trang server-side (khi truyền tham số ?page=)
+    if (isset($_GET['page']) && $_GET['page'] !== '') {
+        $page = max(1, (int) $_GET['page']);
+        $limit = isset($_GET['limit']) ? (int) $_GET['limit'] : 15;
+        $limit = max(1, min(100, $limit));
+        $offset = ($page - 1) * $limit;
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM posts p' . $whereClause);
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+        $totalPages = max(1, (int) ceil($total / $limit));
+
+        if ($page > $totalPages) {
+            $page = $totalPages;
+            $offset = ($page - 1) * $limit;
+        }
+
+        $sql = 'SELECT p.*, c.name AS category_name
+                FROM posts p
+                LEFT JOIN categories c ON p.category_id = c.id'
+                . $whereClause
+                . ' ORDER BY ' . $orderBy
+                . ' LIMIT :limit OFFSET :offset';
+
+        $stmt = $pdo->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = attachTagsToPosts($pdo, array_map('formatPostRow', $stmt->fetchAll()));
+
+        $summaryRow = $pdo->query(
+            "SELECT
+                COUNT(*) AS total_posts,
+                COALESCE(SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END), 0) AS published_posts,
+                COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) AS draft_posts
+             FROM posts"
+        )->fetch();
+
+        sendJson('success', 'Lấy danh sách bài viết thành công', [
+            'items'      => $items,
+            'pagination' => [
+                'page'        => $page,
+                'limit'       => $limit,
+                'total'       => $total,
+                'total_pages' => $totalPages,
+            ],
+            'summary'    => [
+                'total_posts'     => (int) ($summaryRow['total_posts'] ?? 0),
+                'published_posts' => (int) ($summaryRow['published_posts'] ?? 0),
+                'draft_posts'     => (int) ($summaryRow['draft_posts'] ?? 0),
+            ],
+        ], 200);
     }
 
-    $sql .= ' ORDER BY p.created_at DESC, p.id DESC';
+    // Chế độ tương thích ngược (không truyền page)
+    $sql = 'SELECT p.*, c.name AS category_name
+            FROM posts p
+            LEFT JOIN categories c ON p.category_id = c.id'
+            . $whereClause
+            . ' ORDER BY ' . $orderBy;
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
-    $posts = array_map('formatPostRow', $stmt->fetchAll());
+    $posts = attachTagsToPosts($pdo, array_map('formatPostRow', $stmt->fetchAll()));
 
     sendJson('success', 'Lấy danh sách bài viết thành công', $posts, 200);
 }
@@ -193,6 +436,92 @@ if ($method === 'POST') {
     $input = json_decode(file_get_contents('php://input') ?: '', true);
     if (!is_array($input)) {
         sendJson('error', 'Dữ liệu JSON không hợp lệ', null, 400);
+    }
+
+    // Nhánh xử lý thao tác hàng loạt (?action=bulk)
+    if (trim((string) ($_GET['action'] ?? '')) === 'bulk') {
+        $actionType = trim((string) ($input['action_type'] ?? ''));
+        $rawIds = $input['ids'] ?? null;
+
+        if (!in_array($actionType, ['change_category', 'change_status', 'delete'], true)) {
+            sendJson('error', 'Loại thao tác hàng loạt không hợp lệ', null, 400);
+        }
+
+        if (!is_array($rawIds)) {
+            sendJson('error', 'Danh sách ID bài viết không hợp lệ', null, 400);
+        }
+
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $rawIds),
+            static fn(int $id): bool => $id > 0
+        )));
+
+        if (empty($ids)) {
+            sendJson('error', 'Vui lòng chọn ít nhất 1 bài viết', null, 400);
+        }
+
+        if (count($ids) > 100) {
+            sendJson('error', 'Chỉ được phép thao tác tối đa 100 bài viết mỗi lần', null, 400);
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+        try {
+            $pdo->beginTransaction();
+            $affectedRows = 0;
+            $message = 'Thao tác hàng loạt thành công';
+
+            if ($actionType === 'change_category') {
+                $hasCat = array_key_exists('category_id', $input)
+                    && $input['category_id'] !== ''
+                    && $input['category_id'] !== null;
+                $targetCatId = $hasCat ? (int) $input['category_id'] : null;
+
+                if ($targetCatId !== null) {
+                    $catStmt = $pdo->prepare('SELECT id FROM categories WHERE id = :id LIMIT 1');
+                    $catStmt->execute([':id' => $targetCatId]);
+                    if (!$catStmt->fetch()) {
+                        $pdo->rollBack();
+                        sendJson('error', 'Danh mục không tồn tại', null, 400);
+                    }
+                }
+
+                $bulkStmt = $pdo->prepare("UPDATE posts SET category_id = ? WHERE id IN ({$placeholders})");
+                $bulkStmt->execute(array_merge([$targetCatId], $ids));
+                $affectedRows = $bulkStmt->rowCount();
+                $message = 'Đã chuyển danh mục cho ' . count($ids) . ' bài viết';
+            } elseif ($actionType === 'change_status') {
+                $targetStatus = trim((string) ($input['status'] ?? ''));
+                if (!in_array($targetStatus, ['published', 'draft'], true)) {
+                    $pdo->rollBack();
+                    sendJson('error', 'Trạng thái không hợp lệ', null, 400);
+                }
+
+                $bulkStmt = $pdo->prepare("UPDATE posts SET status = ? WHERE id IN ({$placeholders})");
+                $bulkStmt->execute(array_merge([$targetStatus], $ids));
+                $affectedRows = $bulkStmt->rowCount();
+                $statusLabel = $targetStatus === 'draft' ? 'Bản nháp' : 'Đã xuất bản';
+                $message = "Đã chuyển " . count($ids) . " bài viết sang trạng thái {$statusLabel}";
+            } else {
+                $bulkStmt = $pdo->prepare("DELETE FROM posts WHERE id IN ({$placeholders})");
+                $bulkStmt->execute($ids);
+                $affectedRows = $bulkStmt->rowCount();
+                $message = "Đã xóa {$affectedRows} bài viết";
+            }
+
+            $pdo->commit();
+
+            sendJson('success', $message, [
+                'action_type'     => $actionType,
+                'requested_count' => count($ids),
+                'affected_rows'   => $affectedRows,
+            ], 200);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            sendJson('error', 'Không thể thực hiện thao tác hàng loạt', null, 500);
+        }
     }
 
     $title = trim((string) ($input['title'] ?? ''));
@@ -229,23 +558,39 @@ if ($method === 'POST') {
         : 'published';
 
     $slug = ensureUniquePostSlug($pdo, createPostSlug($title));
+    $rawTags = isset($input['tags']) && is_array($input['tags']) ? $input['tags'] : [];
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO posts (user_id, category_id, title, slug, excerpt, content, thumbnail, status)
-         VALUES (:user_id, :category_id, :title, :slug, :excerpt, :content, :thumbnail, :status)'
-    );
-    $stmt->execute([
-        ':user_id'     => (int) $_SESSION['user_id'],
-        ':category_id' => $categoryId,
-        ':title'       => $title,
-        ':slug'        => $slug,
-        ':excerpt'     => $excerpt,
-        ':content'     => $content,
-        ':thumbnail'   => $thumbnail,
-        ':status'      => $status,
-    ]);
+    try {
+        $pdo->beginTransaction();
 
-    $newId = (int) $pdo->lastInsertId();
+        $stmt = $pdo->prepare(
+            'INSERT INTO posts (user_id, category_id, title, slug, excerpt, content, thumbnail, status)
+             VALUES (:user_id, :category_id, :title, :slug, :excerpt, :content, :thumbnail, :status)'
+        );
+        $stmt->execute([
+            ':user_id'     => (int) $_SESSION['user_id'],
+            ':category_id' => $categoryId,
+            ':title'       => $title,
+            ':slug'        => $slug,
+            ':excerpt'     => $excerpt,
+            ':content'     => $content,
+            ':thumbnail'   => $thumbnail,
+            ':status'      => $status,
+        ]);
+
+        $newId = (int) $pdo->lastInsertId();
+        if (!empty($rawTags)) {
+            syncPostTags($pdo, $newId, $rawTags);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        sendJson('error', 'Không thể tạo bài viết', null, 500);
+    }
+
     $post = fetchPostById($pdo, $newId);
 
     sendJson('success', 'Tạo bài viết thành công', $post, 201);
@@ -314,27 +659,42 @@ if ($method === 'PUT') {
         $slug = ensureUniquePostSlug($pdo, createPostSlug($title), $id);
     }
 
-    $stmt = $pdo->prepare(
-        'UPDATE posts
-         SET category_id = :category_id,
-             title       = :title,
-             slug        = :slug,
-             excerpt     = :excerpt,
-             content     = :content,
-             thumbnail   = :thumbnail,
-             status      = :status
-         WHERE id = :id'
-    );
-    $stmt->execute([
-        ':category_id' => $categoryId,
-        ':title'       => $title,
-        ':slug'        => $slug,
-        ':excerpt'     => $excerpt,
-        ':content'     => $content,
-        ':thumbnail'   => $thumbnail,
-        ':status'      => $status,
-        ':id'          => $id,
-    ]);
+    try {
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare(
+            'UPDATE posts
+             SET category_id = :category_id,
+                 title       = :title,
+                 slug        = :slug,
+                 excerpt     = :excerpt,
+                 content     = :content,
+                 thumbnail   = :thumbnail,
+                 status      = :status
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            ':category_id' => $categoryId,
+            ':title'       => $title,
+            ':slug'        => $slug,
+            ':excerpt'     => $excerpt,
+            ':content'     => $content,
+            ':thumbnail'   => $thumbnail,
+            ':status'      => $status,
+            ':id'          => $id,
+        ]);
+
+        if (array_key_exists('tags', $input) && is_array($input['tags'])) {
+            syncPostTags($pdo, $id, $input['tags']);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        sendJson('error', 'Không thể cập nhật bài viết', null, 500);
+    }
 
     $updatedPost = fetchPostById($pdo, $id);
     sendJson('success', 'Cập nhật bài viết thành công', $updatedPost, 200);
