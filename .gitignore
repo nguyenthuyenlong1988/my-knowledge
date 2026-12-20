@@ -1,0 +1,18 @@
+# Biến môi trường nhạy cảm
+.env
+.env.local
+.env.*.local
+
+# Tài liệu nội bộ không upload
+(not-upload)_*
+
+# Ảnh upload cục bộ (giữ lại .htaccess bảo mật thư mục uploads)
+backend/uploads/*
+!backend/uploads/.htaccess
+
+# File tạm khi kiểm thử
+cookie.txt
+
+# File hệ điều hành
+.DS_Store
+Thumbs.db

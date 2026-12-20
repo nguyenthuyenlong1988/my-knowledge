@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chi tiết bài viết — My Knowledge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=20261212">
+</head>
+<body>
+    <!-- Header cố định -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="index.html" class="brand-logo" aria-label="Trang chủ My Knowledge">
+                <span class="brand-icon" aria-hidden="true">📚</span>
+                <span class="brand-text">My Knowledge</span>
+            </a>
+
+            <div class="header-actions">
+                <button
+                    type="button"
+                    id="themeToggle"
+                    class="theme-toggle"
+                    aria-label="Chuyển đổi giao diện sáng/tối"
+                    title="Chuyển đổi Dark Mode"
+                >
+                    <span class="theme-icon" aria-hidden="true">🌙</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Nội dung chi tiết bài viết -->
+    <main class="container post-page">
+        <div class="post-nav">
+            <a href="index.html" class="back-link">← Quay lại trang chủ</a>
+        </div>
+
+        <!-- Trạng thái Loading -->
+        <div id="loadingState" class="state-box loading-state" aria-live="polite">
+            <div class="spinner" aria-hidden="true"></div>
+            <p class="state-text">Đang tải nội dung bài viết...</p>
+        </div>
+
+        <!-- Trạng thái Không tìm thấy (404) -->
+        <section id="notFoundState" class="state-box empty-state hidden" aria-live="polite">
+            <div class="empty-icon" aria-hidden="true">🔍</div>
+            <h1 class="empty-title">Không tìm thấy bài viết</h1>
+            <p class="state-text">Bài viết bạn đang tìm có thể đã bị xóa hoặc đường dẫn không hợp lệ.</p>
+            <a href="index.html" class="btn-primary">← Quay về trang chủ</a>
+        </section>
+
+        <!-- Khung hiển thị bài viết -->
+        <article id="postDetail" class="post-detail hidden">
+            <header class="post-detail-header">
+                <div class="post-meta-row">
+                    <span id="postCategory" class="post-badge">Chưa phân loại</span>
+                    <time id="postDate" class="post-date"></time>
+                </div>
+                <h1 id="postTitle" class="post-detail-title"></h1>
+            </header>
+
+            <figure id="postCoverWrapper" class="post-cover-wrapper hidden">
+                <img id="postCover" class="post-cover" src="" alt="">
+            </figure>
+
+            <div id="postContent" class="post-content"></div>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <p class="footer-copy">© 2026 My Knowledge — Ghi chú &amp; lưu trữ kiến thức cá nhân.</p>
+            <a href="login.html" class="footer-link">Đăng nhập quản trị →</a>
+        </div>
+    </footer>
+
+    <!-- jQuery CDN bản mới nhất & DOMPurify chống XSS -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" crossorigin="anonymous"></script>
+    <script src="js/api.js"></script>
+    <script src="js/public.js?v=20261212-2"></script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản trị — My Knowledge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Summernote Lite CSS (Không cần Bootstrap) -->
+    <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.20/dist/summernote-lite.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Thanh điều hướng Admin -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="admin.html" class="brand-logo">
+                <span class="brand-icon" aria-hidden="true">🛠️</span>
+                <span>My Knowledge Admin</span>
+            </a>
+
+            <div class="header-actions">
+                <a href="index.html" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">
+                    Xem trang chủ ↗
+                </a>
+                <button
+                    type="button"
+                    id="themeToggle"
+                    class="theme-toggle"
+                    aria-label="Chuyển đổi giao diện sáng/tối"
+                    title="Chuyển đổi Dark Mode"
+                >
+                    <span class="theme-icon" aria-hidden="true">🌙</span>
+                </button>
+                <button type="button" id="logoutBtn" class="btn-danger btn-sm">
+                    Đăng xuất
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="container admin-page">
+        <div class="admin-toolbar">
+            <div>
+                <h1 class="section-title">Quản lý bài viết</h1>
+                <p id="adminUserInfo" class="section-meta">Đang kiểm tra phiên đăng nhập...</p>
+            </div>
+
+            <div class="admin-toolbar-actions">
+                <button type="button" id="openCategoryModalBtn" class="btn-outline">
+                    + Thêm danh mục
+                </button>
+                <button type="button" id="openPostModalBtn" class="btn-primary">
+                    + Viết bài mới
+                </button>
+            </div>
+        </div>
+
+        <div id="adminAlert" class="alert-error hidden" role="alert"></div>
+
+        <!-- Bảng danh sách bài viết -->
+        <div class="table-card">
+            <div class="table-responsive">
+                <table id="adminPostsTable" class="admin-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 84px;">Ảnh bìa</th>
+                            <th>Tiêu đề</th>
+                            <th style="width: 160px;">Danh mục</th>
+                            <th style="width: 130px;">Ngày tạo</th>
+                            <th style="width: 150px;" class="text-right">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminPostsBody">
+                        <tr>
+                            <td colspan="5" class="table-empty">Đang tải danh sách bài viết...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal Thêm / Sửa bài viết -->
+    <div id="postModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="postModalTitle">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+                <h2 id="postModalTitle" class="modal-title">Thêm bài viết mới</h2>
+                <button type="button" class="modal-close" data-close-modal="postModal" aria-label="Đóng">✕</button>
+            </div>
+
+            <form id="postForm" class="modal-body" novalidate>
+                <input type="hidden" id="postId" value="">
+                <input type="hidden" id="postThumbnailPath" value="">
+
+                <div class="form-row">
+                    <div class="form-group flex-2">
+                        <label for="postTitle" class="form-label">Tiêu đề bài viết</label>
+                        <input
+                            type="text"
+                            id="postTitle"
+                            class="form-control"
+                            placeholder="Nhập tiêu đề bài viết..."
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group flex-1">
+                        <label for="postCategory" class="form-label">Danh mục</label>
+                        <select id="postCategory" class="form-control">
+                            <option value="">-- Chọn danh mục --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="postThumbnailFile" class="form-label">Ảnh bìa (jpg, jpeg, png, webp — tối đa 5MB)</label>
+                    <div class="thumbnail-upload-row">
+                        <input
+                            type="file"
+                            id="postThumbnailFile"
+                            class="form-control"
+                            accept="image/jpeg,image/png,image/webp"
+                        >
+                        <button type="button" id="clearThumbnailBtn" class="btn-outline btn-sm hidden">
+                            Xóa ảnh
+                        </button>
+                    </div>
+                    <div id="thumbnailPreviewBox" class="thumbnail-preview-box hidden">
+                        <img id="thumbnailPreview" src="" alt="Xem trước ảnh bìa">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="postContentEditor" class="form-label">Nội dung</label>
+                    <textarea id="postContentEditor"></textarea>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-outline" data-close-modal="postModal">Hủy</button>
+                    <button type="submit" id="savePostBtn" class="btn-primary">Lưu bài viết</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Thêm nhanh danh mục -->
+    <div id="categoryModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-header">
+                <h2 id="categoryModalTitle" class="modal-title">Thêm danh mục mới</h2>
+                <button type="button" class="modal-close" data-close-modal="categoryModal" aria-label="Đóng">✕</button>
+            </div>
+
+            <form id="categoryForm" class="modal-body" novalidate>
+                <div class="form-group">
+                    <label for="newCategoryName" class="form-label">Tên danh mục</label>
+                    <input
+                        type="text"
+                        id="newCategoryName"
+                        class="form-control"
+                        placeholder="Ví dụ: Thiết kế hệ thống"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="newCategoryDesc" class="form-label">Mô tả (tùy chọn)</label>
+                    <textarea
+                        id="newCategoryDesc"
+                        class="form-control"
+                        rows="3"
+                        placeholder="Mô tả ngắn về danh mục..."
+                    ></textarea>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-outline" data-close-modal="categoryModal">Hủy</button>
+                    <button type="submit" id="saveCategoryBtn" class="btn-primary">Tạo danh mục</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- jQuery CDN & Summernote Lite JS -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/summernote@0.8.20/dist/summernote-lite.min.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/admin.js"></script>
+</body>
+</html>

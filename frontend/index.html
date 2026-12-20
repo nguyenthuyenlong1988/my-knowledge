@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Knowledge — Kho Lưu Trữ Kiến Thức Cá Nhân</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Header cố định -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="index.html" class="brand-logo" aria-label="Trang chủ My Knowledge">
+                <span class="brand-icon" aria-hidden="true">📚</span>
+                <span class="brand-text">My Knowledge</span>
+            </a>
+
+            <div class="header-actions">
+                <div class="search-box" role="search">
+                    <span class="search-icon" aria-hidden="true">🔍</span>
+                    <input
+                        type="search"
+                        id="searchInput"
+                        class="search-input"
+                        placeholder="Tìm kiếm ghi chú, bài viết..."
+                        aria-label="Tìm kiếm bài viết"
+                        autocomplete="off"
+                    >
+                </div>
+
+                <button
+                    type="button"
+                    id="themeToggle"
+                    class="theme-toggle"
+                    aria-label="Chuyển đổi giao diện sáng/tối"
+                    title="Chuyển đổi Dark Mode"
+                >
+                    <span class="theme-icon" aria-hidden="true">🌙</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Bố cục chính -->
+    <div class="container main-layout">
+        <!-- Sidebar danh mục bên trái (chuyển thành thanh cuộn ngang trên < 768px) -->
+        <aside class="sidebar" aria-label="Danh mục kiến thức">
+            <h2 class="sidebar-title">Danh mục</h2>
+            <ul id="categoryList" class="category-list">
+                <li>
+                    <button type="button" class="category-item active" data-category-id="">
+                        <span>Tất cả bài viết</span>
+                        <span class="category-count" id="totalPostCount">0</span>
+                    </button>
+                </li>
+            </ul>
+        </aside>
+
+        <!-- Khu vực hiển thị bài viết -->
+        <main class="content-area">
+            <div class="content-header">
+                <h1 id="currentSectionTitle" class="section-title">Tất cả kiến thức</h1>
+                <p id="postResultMeta" class="section-meta"></p>
+            </div>
+
+            <!-- Trạng thái Loading -->
+            <div id="loadingState" class="state-box loading-state" aria-live="polite">
+                <div class="spinner" aria-hidden="true"></div>
+                <p class="state-text">Đang tải dữ liệu...</p>
+            </div>
+
+            <!-- Trạng thái Rỗng -->
+            <div id="emptyState" class="state-box empty-state hidden" aria-live="polite">
+                <div class="empty-icon" aria-hidden="true">📭</div>
+                <h2 class="empty-title">Không tìm thấy bài viết nào</h2>
+                <p class="state-text">Thử thay đổi từ khóa tìm kiếm hoặc chọn danh mục khác.</p>
+            </div>
+
+            <!-- Lưới thẻ bài viết -->
+            <div id="postsGrid" class="posts-grid hidden"></div>
+        </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <p class="footer-copy">© 2026 My Knowledge — Ghi chú &amp; lưu trữ kiến thức cá nhân.</p>
+            <a href="login.html" class="footer-link">Đăng nhập quản trị →</a>
+        </div>
+    </footer>
+
+    <!-- jQuery CDN bản mới nhất -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="js/api.js"></script>
+    <script src="js/public.js"></script>
+</body>
+</html>
