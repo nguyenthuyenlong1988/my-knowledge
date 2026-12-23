@@ -1027,6 +1027,48 @@
         loadInitialData();
     }
 
+    function isMermaidCode(text) {
+        const trimmed = String(text || '').trim();
+        return /^(flowchart|graph)\s+(TD|TB|BT|RL|LR)\b|^(sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|gantt|pie|mindmap|timeline)\b/i.test(trimmed);
+    }
+
+    function renderMermaidDiagrams($container) {
+        if (typeof mermaid === 'undefined' || !$container || !$container.length) {
+            return;
+        }
+
+        const mermaidNodes = [];
+        $container.find('pre').each(function () {
+            const $pre = $(this);
+            const $code = $pre.find('code');
+            const rawText = ($code.length ? $code.text() : $pre.text()).trim();
+            const hasMermaidClass = $code.hasClass('language-mermaid') || $pre.hasClass('mermaid');
+
+            if (hasMermaidClass || isMermaidCode(rawText)) {
+                const div = document.createElement('div');
+                div.className = 'mermaid';
+                div.textContent = rawText;
+                $pre.replaceWith(div);
+                mermaidNodes.push(div);
+            }
+        });
+
+        if (!mermaidNodes.length) {
+            return;
+        }
+
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: isDark ? 'dark' : 'default',
+            securityLevel: 'strict',
+        });
+
+        mermaid.run({ nodes: mermaidNodes }).catch(() => {
+            // Giữ nguyên khối text nếu cú pháp Mermaid không hợp lệ
+        });
+    }
+
     // ============================================================
     // 3. Trang chi tiết bài viết (post.html)
     // ============================================================
@@ -1072,7 +1114,9 @@
             }
 
             const renderedHtml = renderPostContent(post.content);
-            $('#postContent').html(sanitizeHtml(renderedHtml));
+            const $postContent = $('#postContent');
+            $postContent.html(sanitizeHtml(renderedHtml));
+            renderMermaidDiagrams($postContent);
 
             const $tagsSec = $('#postTagsSection');
             if ($tagsSec.length && Array.isArray(post.tags) && post.tags.length > 0) {

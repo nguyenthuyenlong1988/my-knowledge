@@ -771,6 +771,21 @@ button {
     margin: 26px 0;
 }
 
+.post-content .mermaid {
+    margin: 20px 0;
+    padding: 18px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface);
+    overflow-x: auto;
+    text-align: center;
+}
+
+.post-content .mermaid svg {
+    max-width: 100%;
+    height: auto;
+}
+
 @media (max-width: 767px) {
     .post-detail {
         padding: 22px 18px;
